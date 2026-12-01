@@ -1,0 +1,12 @@
+{
+  "name": "codex-context",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "preview": "node scripts/preview.mjs",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "codex-context-local",
+  "interface": { "displayName": "Codex Context" },
+  "plugins": [
+    {
+      "name": "codex-context",
+      "source": { "source": "local", "path": "./" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

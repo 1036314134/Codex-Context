@@ -1,0 +1,11 @@
+{
+  "name": "codex-context",
+  "version": "0.1.0",
+  "description": "查看当前 Codex 对话的上下文用量、压缩记录和模型路由事件。",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Codex Context",
+    "shortDescription": "当前对话的上下文与路由记录",
+    "defaultPrompt": ["打开当前对话的上下文面板"]
+  }
+}

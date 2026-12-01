@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codex Context</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f7f8f5;
+    --surface: #fff;
+    --ink: #172b29;
+    --muted: #5d6b68;
+    --rule: #dbe2df;
+    --teal: #09685d;
+    --mint: #e7f4ed;
+    --mono: "IBM Plex Mono", "Cascadia Code", Consolas, monospace;
+    font: 14px/1.55 "Inter", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); }
+  button { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+  h1, h2, h3, p, dl, dd, figure { margin: 0; }
+  button, svg { flex-shrink: 0; }
+  [hidden] { display: none !important; }
+  .shell { width: 100%; max-width: 530px; margin: 0 auto; padding: 22px clamp(14px, 4.5vw, 26px) 22px; }
+  .app-head, .brand, .toolbar, .section-head, .metric-title, .stamp, .report-footer { display: flex; align-items: center; }
+  .app-head, .section-head, .metric-title, .report-footer { justify-content: space-between; gap: 8px; }
+  .brand, .toolbar { gap: 9px; }
+  .brand-icon { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 8px; background: var(--teal); color: white; }
+  h1 { font-size: 18px; line-height: 1.2; letter-spacing: -.045em; font-weight: 650; }
+  .source { font-size: 11px; font-weight: 550; padding: 2px 7px; background: #e9eeea; color: #49605a; border-radius: 4px; }
+  .refresh { display: grid; place-items: center; width: 28px; height: 28px; background: transparent; border: 1px solid var(--rule); border-radius: 6px; cursor: pointer; }
+  .refresh:hover { color: var(--teal); border-color: #9db7ae; }
+  .refresh.refreshing svg { animation: spin .45s ease-in-out; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .refresh.refreshing svg { animation: none; } }
+  .tabs { display: flex; gap: 0; padding: 3px; margin: 22px 0 18px; border-radius: 8px; background: #e9ede9; border: 1px solid #e1e7e2; }
+  .tab { flex: 1; padding: 6px 2px; background: none; border: 0; cursor: pointer; color: var(--muted); font-weight: 550; border-radius: 5px; font-size: 13px; }
+  .tab[aria-selected="true"] { color: var(--teal); background: var(--surface); box-shadow: 0 1px 3px #1d3c3015; }
+  .card { min-width: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 16px; }
+  .card + .card { margin-top: 12px; }
+  .hero { background: #eef6f0; border-color: #cddfd3; }
+  h2 { font-size: 14px; letter-spacing: .015em; font-weight: 650; }
+  .hero h2 { color: #2b544a; }
+  .stamp { gap: 5px; color: var(--muted); font-size: 11px; }
+  .metric { display: flex; align-items: baseline; gap: 3px; margin: 9px 0 10px; color: #124c41; font: 500 51px/1.05 "Inter", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.065em; }
+  .metric small { font-size: 24px; letter-spacing: -.04em; }
+  .meter { position: relative; overflow: hidden; height: 8px; border-radius: 2px; background: #d8e6db; }
+  .meter-fill { height: 100%; background: var(--teal); }
+  .meter::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(to right, transparent 0 calc(5% - 2px), #eef6f0 calc(5% - 2px) 5%); }
+  .metric-detail { margin-top: 7px; color: #416356; font-size: 12px; overflow-wrap: anywhere; }
+  .numbers { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: .97em; }
+  .section-head { margin-bottom: 12px; }
+  .side-note, .small, .empty-note, .report-footer { color: var(--muted); font-size: 12px; }
+  .side-note { text-align: right; font-size: 11px; }
+  .figure { width: 100%; height: auto; display: block; }
+  .figure-frame { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 6px; }
+  .y-axis { display: flex; flex-direction: column; justify-content: space-between; padding: 0 0 1px; color: var(--muted); text-align: right; font: 10px/1 var(--mono); min-width: 20px; }
+  .x-axis { display: flex; justify-content: space-between; gap: 10px; font: 10px/1.4 var(--mono); color: var(--muted); }
+  .plot { grid-column: 2; width: 100%; display: block; height: 72px; }
+  .x-axis { grid-column: 2; }
+  .plot-grid { stroke: #dce5df; stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+  .plot-line { fill: none; stroke: var(--teal); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { padding: 0 0 6px; color: var(--muted); font-size: 11px; font-weight: 500; }
+  th:first-child { text-align: left; }
+  td, thead th:not(:first-child) { text-align: right; }
+  tbody td { font-family: var(--mono); }
+  tbody tr > * { padding: 7px 0; border-top: 1px solid var(--rule); }
+  tbody th { font-weight: 500; }
+  tr.sub th { padding-left: 10px; color: var(--muted); }
+  tr.sub td { color: var(--muted); font-size: 12px; }
+  tr.total th, tr.total td { font-weight: 650; }
+  tbody tr:last-child > * { padding-bottom: 0; }
+  .model-name { display: block; color: #164c42; font: 600 22px/1.4 var(--mono); overflow-wrap: anywhere; margin-bottom: 8px; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 8px; overflow-wrap: anywhere; }
+  .empty-note { padding: 4px 0; line-height: 1.7; }
+  .empty h2 { margin-bottom: 6px; }
+  .details { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 0 10px; margin: -1px 0; }
+  .details dt, .details dd { padding: 8px 0; border-top: 1px solid var(--rule); }
+  .details dt:first-child, .details dt:first-child + dd { border-top: 0; padding-top: 0; }
+  .details dt { color: var(--muted); font-size: 12px; }
+  .details dd { text-align: right; overflow-wrap: anywhere; font: 12px/1.6 var(--mono); }
+  ol { list-style: none; padding: 0; margin: 0; }
+  .events li { padding: 9px 0; border-top: 1px solid var(--rule); }
+  .events li:first-child { border-top: 0; padding-top: 0; }
+  .events li:last-child { padding-bottom: 0; }
+  .event-main { font: 500 13px/1.55 var(--mono); overflow-wrap: anywhere; }
+  .event-sub { margin-top: 2px; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+  .proxy-summary { margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+  .proxy-diff { color: #80511e; font-weight: 600; }
+  .proxy-label { margin-right: 8px; font: 11px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif; color: var(--muted); }
+  .report-footer { margin: 15px 1px 0; font-size: 11px; flex-wrap: wrap; }
+  .report-footer time { font-variant-numeric: tabular-nums; }
+  @media (min-width: 650px) { .shell { padding-top: 32px; } }
+  @media (max-width: 335px) { .shell { padding: 15px 10px; } .card { padding: 13px; } .toolbar, .brand { gap: 6px; } }
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="app-head">
+    <div class="brand">
+      <span class="brand-icon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.3H4.1v13.4H7m6-13.4h2.9v13.4H13M7.7 12.5l4.6-5"/></svg></span>
+      <h1>Codex Context</h1>
+    </div>
+    <div class="toolbar"><span id="source" class="source"></span>
+      <button id="refresh" type="button" class="refresh" aria-label="刷新会话记录" title="刷新会话记录"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.8 8.3A6 6 0 1 0 15.2 13M16 3.6v4.8h-4.8"/></svg></button>
+    </div>
+  </header>
+  <nav class="tabs" role="tablist" aria-label="会话统计">
+    <button class="tab" id="tab-context" role="tab" aria-selected="true" aria-controls="panel" type="button">上下文</button>
+    <button class="tab" id="tab-routing" role="tab" aria-selected="false" aria-controls="panel" tabindex="-1" type="button">路由</button>
+    <button class="tab" id="tab-session" role="tab" aria-selected="false" aria-controls="panel" tabindex="-1" type="button">会话</button>
+  </nav>
+  <div id="panel" tabindex="0" role="tabpanel" aria-labelledby="tab-context"></div>
+  <footer id="footer" class="report-footer" hidden></footer>
+</main>
+<script>
+(() => {
+  "use strict";
+  const byId = id => document.getElementById(id);
+  const formatNumber = new Intl.NumberFormat("zh-CN");
+  const formatCompact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+  const tabs = Array.from(document.querySelectorAll(".tab"));
+  const pending = { status: "unbound" };
+  let report = pending;
+  let selected = "context";
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  const num = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
+  const number = value => num(value) ? formatNumber.format(value) : "—";
+  function dateOf(value) {
+    if (typeof value !== "string" && typeof value !== "number") return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  function time(value, full = false) {
+    const date = dateOf(value);
+    if (!date) return "—";
+    const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+    if (full) Object.assign(options, { year: "numeric", month: "2-digit", day: "2-digit", second: "2-digit" });
+    return date.toLocaleString("zh-CN", options);
+  }
+  function card(title, side) {
+    const section = el("section", "card");
+    const heading = el("div", "section-head");
+    heading.append(el("h2", "", title));
+    if (side) heading.append(el("span", "side-note", side));
+    section.append(heading);
+    return section;
+  }
+  function note(text) { return el("p", "empty-note", text); }
+  function entries(value) { return Array.isArray(value) ? value.filter(item => item && typeof item === "object") : []; }
+
+  function metric() {
+    const section = el("section", "card hero");
+    const heading = el("div", "metric-title");
+    heading.append(el("h2", "", "最近输入占窗口"));
+    const input = report.latest?.input;
+    const capacity = report.window;
+    const ratio = num(input) && num(capacity) && capacity > 0 ? input / capacity * 100 : null;
+    const value = el("div", "metric", ratio == null ? "—" : ratio.toLocaleString("zh-CN", { maximumFractionDigits: 1 }));
+    if (ratio != null) value.append(el("small", "", "%"));
+    const meter = el("div", "meter");
+    meter.setAttribute("aria-hidden", "true");
+    const fill = el("div", "meter-fill");
+    fill.style.width = (ratio == null ? 0 : Math.min(100, ratio)) + "%";
+    meter.append(fill);
+    const text = el("p", "metric-detail");
+    text.append("输入 ", el("span", "numbers", number(input)), " ／ 窗口 ", el("span", "numbers", number(capacity)), " tokens");
+    section.append(heading, value, meter, text);
+    const lastSample = entries(report.trend).at(-1);
+    const sampleAt = dateOf(lastSample?.at);
+    const compactionAt = dateOf(report.compactedAt);
+    if (sampleAt && compactionAt && compactionAt > sampleAt) {
+      section.append(el("p", "note", "最近一次压缩发生在这条输入记录之后，压缩后的用量尚待更新。"));
+    }
+    return section;
+  }
+  function svgElement(tag, attrs) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, val] of Object.entries(attrs)) node.setAttribute(key, val);
+    return node;
+  }
+  function trend() {
+    const series = entries(report.trend).filter(item => num(item.input)).slice(-32);
+    const section = card("输入趋势", series.length ? "最近 " + series.length + " 次记录" : "");
+    if (series.length < 2) {
+      section.append(note(series.length ? "已有 1 次输入记录，再有一次即可绘制趋势。" : "当前会话暂无可绘制的输入记录。"));
+      return section;
+    }
+    const width = 300, height = 72, pad = 3;
+    const ceil = Math.max(1, ...series.map(item => item.input));
+    const magnitude = 10 ** Math.floor(Math.log10(ceil));
+    const top = Math.ceil(ceil / magnitude) * magnitude;
+    const points = series.map((item, i) => [
+      pad + i / (series.length - 1) * (width - 2 * pad),
+      height - pad - (height - pad * 2) * item.input / top
+    ]);
+    const path = points.map(([x, y], i) => (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1)).join(" ");
+    const chart = svgElement("svg", { viewBox: "0 0 300 72", preserveAspectRatio: "none", class: "plot", role: "img", "aria-label": "按记录顺序排列的输入 token 数，首条 " + number(series[0].input) + "，末条 " + number(series[series.length - 1].input) });
+    for (const y of [pad, height / 2, height - pad]) chart.append(svgElement("path", { d: "M0 " + y + "H" + width, class: "plot-grid" }));
+    chart.append(svgElement("path", { d: path + "V" + (height - pad) + "H" + pad + "Z", fill: "#168674", "fill-opacity": ".09" }), svgElement("path", { d: path, class: "plot-line" }));
+    const frame = el("div", "figure-frame");
+    const y = el("div", "y-axis");
+    y.append(el("span", "", formatCompact.format(top)), el("span", "", "0"));
+    const x = el("div", "x-axis");
+    x.append(el("span", "", "第 1 条"), el("span", "", "第 " + series.length + " 条"));
+    frame.append(y, chart, x);
+    section.append(frame);
+    return section;
+  }
+  function usage() {
+    const section = card("Token 明细");
+    const table = el("table");
+    table.setAttribute("aria-label", "最近一次请求和会话累计 token 数");
+    const head = table.createTHead().insertRow();
+    for (const label of ["类别", "最近一次", "会话累计"]) {
+      const th = el("th", "", label); th.scope = "col"; head.append(th);
+    }
+    const body = table.createTBody();
+    for (const [label, key, style] of [
+      ["输入", "input", ""], ["其中缓存输入", "cachedInput", "sub"], ["输出", "output", ""],
+      ["其中推理", "reasoning", "sub"], ["总量", "total", "total"]
+    ]) {
+      const row = body.insertRow();
+      row.className = style;
+      const th = el("th", "", label); th.scope = "row";
+      row.append(th, el("td", "", number(report.latest?.[key])), el("td", "", number(report.cumulative?.[key])));
+    }
+    section.append(table);
+    return section;
+  }
+  function recent(records) {
+    return records.slice().sort((a, b) => (dateOf(b.at)?.getTime() ?? 0) - (dateOf(a.at)?.getTime() ?? 0));
+  }
+  function eventList(records, render, limit = 30) {
+    const list = el("ol", "events");
+    for (const record of recent(records).slice(0, limit)) {
+      const [main, sub] = render(record);
+      const row = el("li");
+      row.append(el("div", "event-main", main), el("div", "event-sub", sub));
+      list.append(row);
+    }
+    return list;
+  }
+  function proxyCard(proxy) {
+    const section = card("CC Switch 代理记录");
+    if (!proxy || proxy.status !== "matched") {
+      const states = {
+        no_match: "最近核对的 " + number(proxy?.inspected) + " 个请求，在本地代理日志中均未匹配到。",
+        no_ids: "当前会话缺少可与代理日志核对的请求 ID。",
+        unavailable: "本地 CC Switch 请求日志不可读。"
+      };
+      section.append(note(states[proxy?.status] || "暂无代理核对数据。"));
+      return section;
+    }
+    const summary = el("p", "proxy-summary");
+    summary.append("核对 " + number(proxy.inspected) + " 个请求，匹配 " + number(proxy.matched) + " 个");
+    if (num(proxy.different)) {
+      summary.append(" · ", el("span", proxy.different ? "proxy-diff" : "", "名称不同 " + number(proxy.different) + " 个"));
+    }
+    section.append(summary);
+    const list = el("ol", "events");
+    for (const record of recent(entries(proxy.records))) {
+      const different = record.requested && record.recorded && record.requested !== record.recorded;
+      const li = el("li");
+      for (const [label, value] of [["请求模型", record.requested], ["代理记录", record.recorded]]) {
+        const row = el("div", "event-main");
+        row.append(el("span", "proxy-label", label), value || "—");
+        li.append(row);
+      }
+      const info = el("div", "event-sub", time(record.at, true));
+      if (different) info.append(" · ", el("span", "proxy-diff", "代理记录名称不同"));
+      li.append(info); list.append(li);
+    }
+    if (list.childElementCount) section.append(list);
+    section.append(el("p", "note", "代理可能使用模型别名，仅凭名称差异无法确认实际执行模型。"));
+    return section;
+  }
+  function routing() {
+    const events = entries(report.routing);
+    const model = card("最近记录的模型");
+    model.classList.add("hero");
+    model.append(el("strong", "model-name", report.model || "—"));
+    const list = card("服务端路由事件", events.length ? "最近 " + Math.min(events.length, 30) + " 条" : "");
+    if (events.length) list.append(eventList(events, e => [
+      (e.from || "来源未知") + " → " + (e.to || "目标未知"),
+      [time(e.at, true), e.reason].filter(Boolean).join(" · ")
+    ]));
+    else list.append(note("会话记录中未发现明确的改派事件。未上报的路由无法由本地判断。"));
+    return [model, list, proxyCard(report.proxy)];
+  }
+  function session() {
+    const summary = card("当前会话");
+    const details = el("dl", "details");
+    for (const [label, value] of [
+      ["会话 ID", report.threadId || "—"], ["最近模型", report.model || "—"], ["推理强度", report.effort || "—"],
+      ["压缩次数", number(report.compactions)], ["最近压缩", time(report.compactedAt, true)]
+    ]) details.append(el("dt", "", label), el("dd", "", value));
+    summary.append(details);
+    const turns = entries(report.turns);
+    const list = card("轮次记录", turns.length ? "最近 " + Math.min(turns.length, 30) + " 条" : "");
+    if (turns.length) list.append(eventList(turns, t => [
+      t.model || "模型未记录", [time(t.at, true), t.effort ? "推理强度 " + t.effort : ""].filter(Boolean).join(" · ")
+    ]));
+    else list.append(note("当前会话暂无可读的轮次记录。"));
+    return [summary, list];
+  }
+  function empty(status) {
+    const section = el("section", "card empty");
+    const messages = {
+      unbound: ["等待连接当前会话", "从 Codex 的对话侧栏打开面板，即可查看该会话的上下文记录。"],
+      loading: ["正在读取会话", "正在获取本地会话的用量和模型记录。"],
+      not_found: ["暂未找到会话记录", "会话可能尚未写入本地。收到回复后可再次刷新。"],
+      unavailable: ["暂时无法读取记录", "请确认本地会话记录可用后刷新面板。"]
+    };
+    const [title, text] = messages[status] || messages.unavailable;
+    section.append(el("h2", "", title), note(text));
+    return section;
+  }
+  function redraw() {
+    const preview = window.__CODEX_CONTEXT_PREVIEW__;
+    const source = byId("source");
+    source.textContent = preview ? (typeof preview.label === "string" ? preview.label : "预览") : "本地";
+    const panel = byId("panel");
+    const ok = report.status === "ok";
+    const blocks = !ok ? [empty(report.status)] : selected === "routing" ? routing() : selected === "session" ? session() : [metric(), trend(), usage()];
+    panel.replaceChildren(...blocks);
+    const footer = byId("footer");
+    footer.hidden = !ok;
+    footer.replaceChildren(el("span", "", "记录更新时间"), el("time", "", time(report.updatedAt, true)));
+  }
+  function select(tab) {
+    selected = tab.id.replace("tab-", "");
+    for (const choice of tabs) {
+      choice.setAttribute("aria-selected", String(choice === tab));
+      choice.tabIndex = choice === tab ? 0 : -1;
+    }
+    byId("panel").setAttribute("aria-labelledby", tab.id);
+    redraw();
+  }
+  for (const [i, tab] of tabs.entries()) {
+    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("keydown", event => {
+      const next = { ArrowRight: tabs[(i + 1) % tabs.length], ArrowLeft: tabs[(i + tabs.length - 1) % tabs.length], Home: tabs[0], End: tabs[tabs.length - 1] }[event.key];
+      if (next) { event.preventDefault(); next.focus(); select(next); }
+    });
+  }
+  byId("refresh").addEventListener("click", event => {
+    const button = event.currentTarget;
+    button.classList.remove("refreshing");
+    requestAnimationFrame(() => button.classList.add("refreshing"));
+    button.dispatchEvent(new CustomEvent("context-refresh", { bubbles: true }));
+  });
+  byId("refresh").addEventListener("animationend", event => event.currentTarget.classList.remove("refreshing"));
+  window.renderContextReport = value => { report = value && typeof value === "object" ? value : pending; redraw(); };
+  window.renderContextReport(window.__CODEX_CONTEXT_PREVIEW__?.report || pending);
+})();
+</script>
+<!--CODEX_CONTEXT_BRIDGE-->
+</body>
+</html>
