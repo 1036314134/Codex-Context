@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { parseArgs } from 'node:util';
 import { getReport } from '../src/report.mjs';
+import { createQuotaState, noteQuota, summarizeQuota } from '../src/quota.mjs';
 
 const { values } = parseArgs({ options: {
   thread: { type: 'string' },
@@ -17,17 +18,37 @@ if (!thread && !values.demo) {
 const port = Number(values.port);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid port');
 
-function demoReport() {
-  const at = '2026-12-01T03:45:00Z';
+function demoReport(now) {
+  const threadId = '00000000-0000-4000-8000-000000000001';
+  const at = new Date(now).toISOString();
+  const reset = Math.floor((now + 3 * 86_400_000) / 1000);
+  const quota = createQuotaState();
+  noteQuota(quota, 'session_meta', {
+    id: threadId, model_provider: 'openai', creator_account_id: 'example', account_scoped: true,
+  }, at, threadId);
+  noteQuota(quota, 'turn_context', { turn_id: 'demo-turn' }, at, threadId);
+  const trend = [14500, 26700, 31100, 44900, 51800, 61440].map((input, index) => ({
+    at: new Date(now - (5 - index) * 8 * 60_000).toISOString(), input,
+  }));
+  const percentages = [62, 63, 63, 64, 65, 66];
+  const outputs = [800, 1100, 900, 1400, 1800, 1940];
+  let totalTokens = 0;
+  trend.forEach((point, index) => {
+    totalTokens += point.input + outputs[index];
+    noteQuota(quota, 'event_msg', {
+      type: 'token_count',
+      rate_limits: { limit_id: 'codex', plan_type: 'plus',
+        secondary: { window_minutes: 10080, used_percent: percentages[index], resets_at: reset } },
+      info: { total_token_usage: { total_tokens: totalTokens } },
+    }, point.at, threadId);
+  });
   return {
-    status: 'ok', threadId: '00000000-0000-4000-8000-000000000001',
+    status: 'ok', threadId,
     model: 'demo-model', effort: 'high', window: 128000,
     latest: { input: 61440, cachedInput: 49152, output: 1940, reasoning: 680, total: 63380 },
     cumulative: { input: 230440, cachedInput: 143152, output: 7940, reasoning: 2680, total: 238380 },
     updatedAt: at, compactedAt: null, compactions: 0,
-    trend: [14500, 26700, 31100, 44900, 51800, 61440].map((input, i) => ({
-      at: new Date(Date.parse(at) - (5 - i) * 60000).toISOString(), input,
-    })),
+    trend, quota: summarizeQuota(quota, now),
     routing: [], turns: [{ id: 'demo-turn', at, model: 'demo-model', effort: 'high' }],
     proxy: {
       status: 'matched', inspected: 6, matched: 1, different: 1,
@@ -35,7 +56,8 @@ function demoReport() {
     },
   };
 }
-const readReport = () => values.demo ? demoReport() : getReport(thread);
+const demoStartedAt = Date.now();
+const readReport = () => values.demo ? demoReport(demoStartedAt) : getReport(thread);
 // A launcher can retain the same local tab across a preview restart.
 const previewKey = process.env.CODEX_CONTEXT_PREVIEW_KEY || randomBytes(16).toString('hex');
 if (!/^[a-f0-9]{32}$/.test(previewKey)) throw new Error('Invalid preview key');

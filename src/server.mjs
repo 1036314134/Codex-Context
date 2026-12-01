@@ -12,7 +12,7 @@ const tools = [
   {
     name: 'open_context_panel',
     title: '打开上下文面板',
-    description: 'Open the live context and model routing panel for the calling Codex chat.',
+    description: 'Open context usage, model routing and weekly allowance estimates for the calling Codex chat.',
     inputSchema, annotations: readOnly,
     _meta: {
       ui: { resourceUri },
@@ -23,7 +23,7 @@ const tools = [
   {
     name: 'get_context_report',
     title: '读取上下文用量',
-    description: 'Read token counts, compaction and model-routing records for the calling Codex chat.',
+    description: 'Read token counts, compaction, model routing and weekly allowance estimates for the calling Codex chat.',
     inputSchema, annotations: readOnly,
     _meta: { ui: { visibility: ['app', 'model'] }, 'openai/widgetAccessible': true },
   },
@@ -66,6 +66,11 @@ function summary(report) {
   if (report.latest?.input != null) lines.push('最近一次输入 ' + report.latest.input + ' tokens');
   if (report.window != null) lines.push('上下文窗口 ' + report.window + ' tokens');
   if (report.compactions != null) lines.push('压缩 ' + report.compactions + ' 次');
+  if (report.quota?.status === 'ok') {
+    lines.push('账户周额度已用 ' + report.quota.usedPercent + '%');
+    const share = report.quota.conversation?.estimatedPercent;
+    if (Number.isFinite(share)) lines.push('对话活跃时段估算 ' + share + ' 个百分点');
+  }
   return lines.join(' · ');
 }
 
@@ -79,7 +84,7 @@ async function dispatch(method, params) {
       return {
         protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[0],
         capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: 'codex-context', version: '0.1.0' },
+        serverInfo: { name: 'codex-context', version: '0.2.1' },
       };
     case 'ping': return {};
     case 'tools/list': return { tools };

@@ -8,6 +8,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('the panel binds one chat and refreshes through the host without sending an ID', async () => {
   const events = new Map(), sent = [], reports = [];
+  const documentElement = { dataset: {} };
   let poll;
   const parent = { postMessage: message => sent.push(message) };
   const window = {
@@ -19,15 +20,20 @@ test('the panel binds one chat and refreshes through the host without sending an
     source, data: { jsonrpc: '2.0', ...message },
   });
   vm.runInNewContext(script, {
-    window, document: { hidden: false, readyState: 'complete', addEventListener() {} },
+    window, document: { documentElement, hidden: false, readyState: 'complete', addEventListener() {} },
     setTimeout, clearTimeout,
     setInterval: callback => { poll = callback; return 1; },
     clearInterval: () => { poll = null; },
   });
   const first = sent.shift();
   assert.equal(first.method, 'ui/initialize');
-  host({id:first.id, result:{}});
+  host({id:first.id, result:{hostContext:{theme:'light'}}});
   await settle();
+  assert.equal(documentElement.dataset.theme, 'light');
+  host({method:'ui/notifications/host-context-changed', params:{theme:'dark'}});
+  assert.equal(documentElement.dataset.theme, 'dark');
+  host({method:'ui/notifications/host-context-changed', params:{theme:'light'}});
+  assert.equal(documentElement.dataset.theme, 'light');
   assert.equal(sent.shift().method, 'ui/notifications/initialized');
   const initial = {method:'ui/notifications/tool-result', params:{structuredContent:{status:'ok',threadId:'main'}}};
   host(initial, {});

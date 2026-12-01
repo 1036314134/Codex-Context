@@ -12,6 +12,11 @@
   const pending = new Map();
   const send = (message) => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
   const render = (report) => window.renderContextReport?.(report);
+  function setTheme(context) {
+    if (context?.theme === 'light' || context?.theme === 'dark') {
+      document.documentElement.dataset.theme = context.theme;
+    }
+  }
 
   function request(method, params) {
     const id = ++nextId;
@@ -55,6 +60,8 @@
     const message = event.data;
     if (message.method === 'ui/notifications/tool-result') {
       showResult(message.params);
+    } else if (message.method === 'ui/notifications/host-context-changed') {
+      setTheme(message.params);
     } else if (message.method === 'ui/resource-teardown') {
       closed = true;
       connected = false;
@@ -73,12 +80,13 @@
     if (connecting || connected || closed) return;
     connecting = true;
     try {
-      await request('ui/initialize', {
-        appInfo: { name: 'codex-context', version: '0.1.0' },
+      const host = await request('ui/initialize', {
+        appInfo: { name: 'codex-context', version: '0.2.1' },
         appCapabilities: {},
         protocolVersion: '2026-01-26',
       });
       if (closed) return;
+      setTheme(host?.hostContext);
       connected = true;
       send({ method: 'ui/notifications/initialized' });
       interval = setInterval(refresh, 5000);

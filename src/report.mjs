@@ -2,6 +2,7 @@ import { lstat, open, readdir, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { emptyProxy, readProxy } from './proxy.mjs';
+import { createQuotaState, emptyQuota, noteQuota, summarizeQuota } from './quota.mjs';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const metadataToken = /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,159}$/;
@@ -14,7 +15,7 @@ function emptyReport(threadId, status) {
   return {
     status, threadId, model: null, effort: null, window: null, latest: null,
     cumulative: null, updatedAt: null, compactedAt: null, compactions: 0,
-    trend: [], routing: [], turns: [], proxy: emptyProxy(),
+    trend: [], routing: [], turns: [], proxy: emptyProxy(), quota: emptyQuota(),
   };
 }
 
@@ -79,6 +80,7 @@ function applyRecord(state, row) {
   if (!data || typeof data !== 'object') return;
   if (data.thread_id && data.thread_id !== report.threadId) return;
   const at = iso(row.timestamp);
+  noteQuota(state.quota, row.type, data, at, report.threadId);
   if (row.type === 'session_meta') {
     if (data.id && data.id !== report.threadId) state.wrongThread = true;
   } else if (row.type === 'turn_context') {
@@ -241,7 +243,7 @@ async function load(home, id, key) {
     if (!stat.isFile()) return emptyReport(id, 'unavailable');
     if (!state || state.file !== file || state.ino !== stat.ino || state.dev !== stat.dev
         || stat.size < state.size || (stat.size === state.size && stat.mtimeMs !== state.mtimeMs)) {
-      state = { file, ino: stat.ino, dev: stat.dev, size: -1, offset: 0, responseIds: new Map(),
+      state = { file, ino: stat.ino, dev: stat.dev, size: -1, offset: 0, responseIds: new Map(), quota: createQuotaState(),
         skipping: false, wrongThread: false, startedTurn: null, report: emptyReport(id, 'ok') };
     }
     if (stat.size !== state.size) await readAppend(handle, state, stat.size);
@@ -274,5 +276,6 @@ export async function getReport(threadId, options = {}) {
   const state = reports.get(key);
   const proxyDb = options.proxyDb === undefined && !options.codexHome
     ? path.join(homedir(), '.cc-switch', 'cc-switch.db') : options.proxyDb;
-  return { ...report, proxy: await readProxy(proxyDb, [...(state?.responseIds.values() || [])]) };
+  return { ...report, quota: summarizeQuota(state?.quota),
+    proxy: await readProxy(proxyDb, [...(state?.responseIds.values() || [])]) };
 }
