@@ -14,7 +14,7 @@ const pending = new Map();
 function emptyReport(threadId, status) {
   return {
     status, threadId, model: null, effort: null, window: null, latest: null,
-    cumulative: null, updatedAt: null, compactedAt: null, compactions: 0,
+    cumulative: null, updatedAt: null, compactedAt: null, compactions: 0, turnActive: false,
     trend: [], routing: [], turns: [], proxy: emptyProxy(), quota: emptyQuota(),
   };
 }
@@ -115,8 +115,11 @@ function applyRecord(state, row) {
     recordUsage(report, usage(info.last_token_usage), usage(info.total_token_usage), at);
   } else if (row.type === 'event_msg' && ['task_started', 'turn_started'].includes(data.type)) {
     state.startedTurn = token(data.turn_id);
+    report.turnActive = true;
     const window = count(data.model_context_window);
     if (window > 0) report.window = window;
+  } else if (row.type === 'event_msg' && ['task_complete', 'turn_complete', 'turn_aborted', 'turn_completed'].includes(data.type)) {
+    if (!data.turn_id || !state.startedTurn || state.startedTurn === data.turn_id) report.turnActive = false;
   } else if (row.type === 'event_msg' && ['model_reroute', 'model_rerouted'].includes(data.type)) {
     // Some producers retain explicit notices. Ordinary model changes never imply rerouting.
     const from = token(data.from_model ?? data.fromModel);

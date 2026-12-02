@@ -76,6 +76,17 @@ test('merges compaction markers and accepts explicit routing evidence only', asy
   assert.deepEqual(result.routing, [{ at: later, from: 'a', to: 'b', reason: 'highRiskCyberActivity' }]);
 });
 
+test('compaction busy check follows the current turn across completion and interruption', async t => {
+  const { read, file } = await fixture(t, event({ type: 'task_started', turn_id: 'a' }));
+  assert.equal((await read()).turnActive, true);
+  await appendFile(file, event({ type: 'task_complete', turn_id: 'old' }));
+  assert.equal((await read()).turnActive, true);
+  await appendFile(file, event({ type: 'task_complete', turn_id: 'a' }));
+  assert.equal((await read()).turnActive, false);
+  await appendFile(file, event({ type: 'task_started', turn_id: 'b' }) + event({ type: 'turn_aborted', turn_id: 'b' }));
+  assert.equal((await read()).turnActive, false);
+});
+
 test('rescans a truncated log and waits for a complete appended line', async t => {
   const { read, file } = await fixture(t, row('turn_context', { turn_id: 'one', model: 'old' }));
   assert.equal((await read()).model, 'old');

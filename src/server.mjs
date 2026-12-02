@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { getReport } from './report.mjs';
+import { compactContext } from './compact.mjs';
 
 const versions = ['2025-11-25', '2025-06-18'];
 const resourceUri = 'ui://codex-context/context-panel.html';
@@ -26,6 +27,17 @@ const tools = [
     description: 'Read token counts, compaction, model routing and weekly allowance estimates for the calling Codex chat.',
     inputSchema, annotations: readOnly,
     _meta: { ui: { visibility: ['app', 'model'] }, 'openai/widgetAccessible': true },
+  },
+  {
+    name: 'compact_context',
+    title: '压缩当前对话的上下文',
+    description: 'Activate the native Compact command after confirmation in the calling chat panel.',
+    inputSchema: {
+      type: 'object', properties: { nonce: { type: 'string', pattern: '^[0-9a-f]{32}$' } },
+      required: ['nonce'], additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    _meta: { ui: { visibility: ['app'] }, 'openai/widgetAccessible': true },
   },
 ];
 
@@ -78,13 +90,33 @@ class RpcError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 
+// A duplicate host delivery should observe the first result, even if the first reply was lost.
+const compactCalls = new Map();
+let invokingDesktop = false;
+async function callCompact(threadId, nonce) {
+  if (!threadId || process.platform !== 'win32') return { status: 'unavailable' };
+  const key = threadId + ':' + nonce;
+  if (compactCalls.has(key)) return compactCalls.get(key);
+  if (invokingDesktop) return { status: 'busy' };
+  invokingDesktop = true;
+  const action = (async () => {
+    const report = await getReport(threadId, { proxyDb: null });
+    if (report.status !== 'ok') return { status: 'unavailable' };
+    if (report.turnActive) return { status: 'busy' };
+    return compactContext(threadId, nonce);
+  })().finally(() => { invokingDesktop = false; });
+  compactCalls.set(key, action);
+  if (compactCalls.size > 64) compactCalls.delete(compactCalls.keys().next().value);
+  return action;
+}
+
 async function dispatch(method, params) {
   switch (method) {
     case 'initialize':
       return {
         protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[0],
         capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: 'codex-context', version: '0.2.1' },
+        serverInfo: { name: 'codex-context', version: '0.3.0' },
       };
     case 'ping': return {};
     case 'tools/list': return { tools };
@@ -97,10 +129,19 @@ async function dispatch(method, params) {
     }
     case 'tools/call': {
       if (!tools.some(tool => tool.name === params.name)) throw new RpcError(-32602, 'Unknown tool');
+      const threadId = hostThreadId(params._meta);
+      if (params.name === 'compact_context') {
+        const args = params.arguments;
+        if (!isObject(args) || Object.keys(args).length !== 1 || typeof args.nonce !== 'string'
+            || !/^[a-f0-9]{32}$/.test(args.nonce)) throw new RpcError(-32602, 'Invalid confirmation token');
+        const result = await callCompact(threadId, args.nonce);
+        return { content: [{ type: 'text', text: result.status }], structuredContent: result };
+      }
       if (params.arguments !== undefined && (!isObject(params.arguments) || Object.keys(params.arguments).length)) {
         throw new RpcError(-32602, 'This tool takes no arguments');
       }
-      const report = await getReport(hostThreadId(params._meta));
+      const report = await getReport(threadId);
+      report.canRequestCompact = process.platform === 'win32' && report.status === 'ok';
       return { content: [{ type: 'text', text: summary(report) }], structuredContent: report };
     }
     default: throw new RpcError(-32601, 'Method not found');

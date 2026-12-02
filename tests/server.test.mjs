@@ -42,11 +42,14 @@ test('stdio publishes a thread entrypoint and an embedded UI resource with its r
   ]);
   assert.equal(replies.size, 5);
   assert.equal(replies.get(1).result.protocolVersion, '2025-11-25');
-  const [panel, refresh] = replies.get(2).result.tools;
+  const [panel, refresh, compact] = replies.get(2).result.tools;
   assert.equal(panel.name, 'open_context_panel');
   assert.deepEqual(panel._meta['openai/ui'].entrypoints, [{ type: 'thread' }]);
   assert.equal(panel._meta.ui.resourceUri, uri);
   assert.ok(refresh._meta.ui.visibility.includes('app'));
+  assert.equal(compact.name, 'compact_context');
+  assert.deepEqual(compact._meta.ui.visibility, ['app']);
+  assert.equal(compact.annotations.readOnlyHint, false);
   assert.equal(replies.get(3).result.resources[0].uri, uri);
   const [resource] = replies.get(4).result.contents;
   assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
@@ -56,7 +59,7 @@ test('stdio publishes a thread entrypoint and an embedded UI resource with its r
   assert.equal(replies.get(5).error.code, -32002);
 });
 
-test('both tools bind only to consistent per-call host metadata and return whitelisted report data', async t => {
+test('report tools bind only to consistent per-call host metadata and return whitelisted report data', async t => {
   const home = await createHome(t);
   const day = join(home, 'sessions', '2026', '12', '01');
   await mkdir(day, { recursive: true });
@@ -89,4 +92,25 @@ test('both tools bind only to consistent per-call host metadata and return white
   for (const reply of replies.values()) {
     assert.doesNotMatch(JSON.stringify(reply), /SECRET-PROMPT|server-fixture/);
   }
+});
+
+test('compaction rejects invalid challenges, conflicting bindings and active turns before invoking the desktop', async t => {
+  const home = await createHome(t);
+  const day = join(home, 'sessions', '2026', '12', '01');
+  await mkdir(day, { recursive: true });
+  await writeFile(join(day, 'rollout-2026-12-01T10-00-00-' + thread + '.jsonl'),
+    JSON.stringify({ type: 'event_msg', payload: { type: 'task_started', turn_id: 'pending' } }) + '\n');
+  const args = { nonce: '0123456789abcdef'.repeat(2) };
+  const replies = run(home, [
+    call(1, 'compact_context', { threadId: thread }, {}),
+    call(2, 'compact_context', { threadId: thread }, { ...args, threadId: thread }),
+    call(3, 'compact_context', { threadId: thread }, { nonce: '../file' }),
+    call(4, 'compact_context', {}, args),
+    call(5, 'compact_context', { thread_id: otherThread, threadId: thread }, args),
+    call(6, 'compact_context', { threadId: thread }, args),
+    call(7, 'compact_context', { threadId: thread }, args),
+  ]);
+  for (const id of [1, 2, 3]) assert.equal(replies.get(id).error.code, -32602);
+  for (const id of [4, 5]) assert.equal(replies.get(id).result.structuredContent.status, 'unavailable');
+  for (const id of [6, 7]) assert.equal(replies.get(id).result.structuredContent.status, process.platform === 'win32' ? 'busy' : 'unavailable');
 });
